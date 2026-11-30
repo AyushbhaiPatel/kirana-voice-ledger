@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kirana Voice Ledger</title>
+<style>
+  :root {
+    --paper: #fbf3e2;
+    --paper-2: #f5e7c8;
+    --ink: #2b1a12;
+    --ink-soft: #6b5243;
+    --red: #a3271f;        /* khata-book red */
+    --red-dark: #7d1b15;
+    --turmeric: #e8a317;
+    --green: #2f6b3a;
+    --rule: #e3cfa6;
+    --card: #fffaf0;
+    --shadow: 0 2px 0 #e0c99c, 0 10px 30px rgba(90, 50, 20, .10);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    color: var(--ink);
+    background: var(--paper);
+    background-image: repeating-linear-gradient(to bottom, transparent 0 31px, rgba(163,39,31,.06) 31px 32px);
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  header {
+    display: flex; align-items: center; gap: 14px;
+    border-bottom: 3px double var(--red);
+    padding-bottom: 14px; margin-bottom: 20px;
+  }
+  .logo {
+    width: 52px; height: 52px; flex: none; border-radius: 12px;
+    background: var(--red); color: var(--paper);
+    display: grid; place-items: center;
+    font-family: var(--serif); font-size: 30px; font-weight: 700;
+    box-shadow: inset 0 -4px 0 var(--red-dark);
+  }
+  h1 { font-family: var(--serif); font-size: 30px; margin: 0; letter-spacing: .2px; line-height: 1.1; }
+  .tag { margin: 2px 0 0; color: var(--ink-soft); font-size: 15px; }
+
+  /* --- capture panel --- */
+  .capture {
+    background: var(--card); border: 1px solid var(--rule); border-radius: 18px;
+    box-shadow: var(--shadow); padding: 22px 18px; text-align: center;
+  }
+  #mic-btn {
+    width: 132px; height: 132px; border-radius: 50%; border: none; cursor: pointer;
+    background: radial-gradient(circle at 35% 30%, #c8392f, var(--red) 55%, var(--red-dark));
+    color: #fff; display: inline-grid; place-items: center;
+    box-shadow: 0 6px 0 var(--red-dark), 0 14px 30px rgba(163,39,31,.35);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #mic-btn:active { transform: translateY(3px); box-shadow: 0 3px 0 var(--red-dark), 0 8px 20px rgba(163,39,31,.3); }
+  #mic-btn svg { width: 56px; height: 56px; }
+  #mic-btn.listening { animation: pulse 1.2s ease-in-out infinite; background: radial-gradient(circle at 35% 30%, #f0b636, var(--turmeric) 55%, #b97c08); box-shadow: 0 6px 0 #9a6706, 0 0 0 0 rgba(232,163,23,.6); }
+  @keyframes pulse { 0%,100% { box-shadow: 0 6px 0 #9a6706, 0 0 0 0 rgba(232,163,23,.55); } 50% { box-shadow: 0 6px 0 #9a6706, 0 0 0 22px rgba(232,163,23,0); } }
+  #mic-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .mic-label { margin: 12px 0 0; font-weight: 600; color: var(--ink-soft); font-size: 16px; }
+
+  #live {
+    min-height: 56px; margin: 14px 0 6px; padding: 12px 14px;
+    border-radius: 12px; background: var(--paper); border: 1px dashed var(--rule);
+    font-family: var(--serif); font-size: 22px; text-align: left; color: var(--ink);
+  }
+  #live.empty { color: #b59f86; font-style: italic; font-size: 18px; }
+
+  .text-row { display: flex; gap: 8px; margin-top: 12px; }
+  #text-input {
+    flex: 1; min-width: 0; font: inherit; font-size: 18px; padding: 14px 14px;
+    border: 2px solid var(--rule); border-radius: 12px; background: #fff; color: var(--ink);
+  }
+  #text-input:focus { outline: none; border-color: var(--turmeric); }
+
+  button { font: inherit; }
+  .btn {
+    border: none; border-radius: 12px; padding: 12px 18px; cursor: pointer; font-weight: 700;
+    background: var(--ink); color: var(--paper);
+  }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.red { background: var(--red); }
+  .btn.green { background: var(--green); }
+  .btn.ghost { background: transparent; color: var(--ink); border: 2px solid var(--rule); }
+  .btn.small { padding: 8px 12px; font-size: 15px; border-radius: 10px; }
+  .btn.danger-armed { background: var(--red); color: #fff; border-color: var(--red); }
+
+  #status { min-height: 26px; margin: 12px 0 0; font-size: 16px; color: var(--ink-soft); }
+  #status.error { color: var(--red); font-weight: 600; }
+  #status.thinking { color: var(--ink); font-weight: 600; }
+  .dots::after { content: ""; display: inline-block; width: 1.2em; text-align: left; animation: dots 1.2s steps(4) infinite; }
+  @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+
+  /* --- confirmation card --- */
+  #confirm-card {
+    margin-top: 18px; background: #fff; border-radius: 18px; padding: 18px;
+    border: 2px solid var(--turmeric); box-shadow: var(--shadow);
+    position: relative; overflow: hidden;
+  }
+  #confirm-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px; background: var(--turmeric); }
+  #confirm-card.credit { border-color: var(--red); }
+  #confirm-card.credit::before { background: var(--red); }
+  #confirm-card.payment { border-color: var(--green); }
+  #confirm-card.payment::before { background: var(--green); }
+  .cc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-left: 6px; }
+  .cc-name { font-family: var(--serif); font-size: 28px; font-weight: 700; line-height: 1.1; }
+  .pill { display: inline-block; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; margin-top: 6px; }
+  .pill.credit { background: #f8dcd8; color: var(--red-dark); }
+  .pill.payment { background: #d9ecd9; color: var(--green); }
+  .cc-amount { font-family: var(--serif); font-size: 40px; font-weight: 700; white-space: nowrap; }
+  .cc-amount.credit { color: var(--red); }
+  .cc-amount.payment { color: var(--green); }
+  .cc-items { list-style: none; margin: 14px 0 0; padding: 0 0 0 6px; }
+  .cc-items li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dotted var(--rule); font-size: 18px; }
+  .cc-items li span:last-child { color: var(--ink-soft); }
+  .cc-summary { margin: 12px 0 0 6px; color: var(--ink-soft); font-size: 16px; }
+  .cc-question { padding-left: 6px; font-family: var(--serif); font-size: 22px; }
+  .cc-question small { display: block; font-family: var(--sans); font-size: 14px; color: var(--ink-soft); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .08em; font-weight: 700; }
+  .cc-actions { display: flex; gap: 10px; margin-top: 16px; padding-left: 6px; }
+  .cc-actions .btn { flex: 1; padding: 14px; font-size: 18px; }
+
+  /* --- photo scan --- */
+  .scan-row { display: flex; justify-content: center; margin-top: 12px; }
+  #scan-card { margin-top: 18px; background: #fff; border-radius: 18px; padding: 18px; border: 2px solid var(--turmeric); box-shadow: var(--shadow); }
+  .scan-head { display: flex; gap: 14px; align-items: flex-start; }
+  .scan-head img { width: 92px; height: 92px; object-fit: cover; border-radius: 10px; border: 1px solid var(--rule); flex: none; }
+  .scan-title { font-family: var(--serif); font-size: 24px; font-weight: 700; line-height: 1.15; }
+  .scan-note { font-size: 15px; color: var(--ink-soft); margin-top: 4px; }
+  .scan-list { list-style: none; margin: 12px 0 0; padding: 0; }
+  .scan-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px dotted var(--rule); }
+  .scan-list input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--green); }
+  .scan-list label { flex: 1; min-width: 0; cursor: pointer; }
+  .scan-who { font-weight: 700; font-size: 18px; }
+  .scan-what { font-size: 14px; color: var(--ink-soft); }
+  .flag { display: inline-block; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; background: #fdeec7; color: #7a5200; margin-left: 6px; vertical-align: middle; }
+
+  /* --- ledger sections --- */
+  section.block { margin-top: 28px; }
+  .block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border-bottom: 2px solid var(--red); padding-bottom: 6px; margin-bottom: 8px; }
+  h2 { font-family: var(--serif); font-size: 24px; margin: 0; color: var(--red-dark); }
+  .total { font-size: 15px; color: var(--ink-soft); }
+  .total b { color: var(--red); font-size: 18px; }
+
+  ul.list { list-style: none; margin: 0; padding: 0; }
+  .cust {
+    display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--rule);
+  }
+  .avatar { width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; color: #fff; background: var(--ink-soft); font-family: var(--serif); font-size: 20px; }
+  .cust-main { flex: 1; min-width: 0; }
+  .cust-name { font-weight: 700; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cust-sub { font-size: 14px; color: var(--ink-soft); }
+  .bal { font-family: var(--serif); font-weight: 700; font-size: 22px; white-space: nowrap; }
+  .bal.due { color: var(--red); }
+  .bal.clear { color: var(--green); }
+  .cust-msg { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
+  .cust-msg a { color: var(--red); }
+  .cust-phone { font-size: 14px; color: var(--ink-soft); margin-top: 2px; }
+  .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; }
+  .phone-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+  .phone-edit input { font: inherit; font-size: 16px; padding: 7px 10px; width: 190px; max-width: 100%; border: 2px solid var(--rule); border-radius: 10px; background: #fff; color: var(--ink); }
+  .phone-edit input:focus { outline: none; border-color: var(--turmeric); }
+
+  .entry { display: flex; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--rule); align-items: baseline; }
+  .entry-time { font-size: 13px; color: var(--ink-soft); width: 64px; flex: none; font-variant-numeric: tabular-nums; }
+  .entry-main { flex: 1; min-width: 0; }
+  .entry-who { font-weight: 700; }
+  .entry-what { font-size: 15px; color: var(--ink-soft); }
+  .entry-amt { font-family: var(--serif); font-weight: 700; font-size: 19px; white-space: nowrap; }
+  .entry-amt.credit { color: var(--red); }
+  .entry-amt.payment { color: var(--green); }
+  .day { font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); padding: 12px 4px 2px; }
+  .empty-note { color: var(--ink-soft); font-style: italic; padding: 12px 4px; }
+
+  .tools { display: flex; gap: 10px; justify-content: center; margin-top: 32px; flex-wrap: wrap; }
+  .hidden { display: none !important; }
+
+  @media (max-width: 480px) {
+    body { font-size: 17px; }
+    h1 { font-size: 24px; }
+    #mic-btn { width: 112px; height: 112px; }
+    .cc-amount { font-size: 32px; }
+    .cc-name { font-size: 24px; }
+    .entry-time { width: 52px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">₹</div>
+    <div>
+      <h1>Kirana Voice Ledger</h1>
+      <p class="tag">Bolo, aur khata likh gaya. Speak the udhaar, Claude writes the ledger.</p>
+    </div>
+  </header>
+
+  <div class="capture">
+    <div id="mic-area">
+      <button id="mic-btn" type="button" aria-label="Start speaking">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
+      </button>
+      <p class="mic-label" id="mic-label">Tap and speak</p>
+    </div>
+    <div id="live" class="empty">"Rameshbhai took 2 kilo sugar and one oil packet, 340 rupees on credit"</div>
+    <form class="text-row" id="text-form" autocomplete="off">
+      <input id="text-input" type="text" placeholder="Or type it here…" aria-label="Type a ledger entry">
+      <button id="add-btn" class="btn red" type="submit">Add</button>
+    </form>
+    <div class="scan-row">
+      <button id="scan-btn" class="btn ghost small" type="button">Scan paper khata</button>
+      <input id="scan-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-label="Photo of a paper ledger page">
+    </div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </div>
+
+  <div id="confirm-card" class="hidden" aria-live="polite"></div>
+  <div id="scan-card" class="hidden" aria-live="polite"></div>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>Customers</h2>
+      <span class="total" id="total-due"></span>
+    </div>
+    <ul class="list" id="customers"></ul>
+  </section>
+
+  <section class="block">
+    <div class="block-head">
+      <h2>Recent entries</h2>
+    </div>
+    <div id="entries"></div>
+  </section>
+
+  <div class="tools">
+    <button id="demo-btn" class="btn ghost small" type="button">Load demo data</button>
+    <button id="clear-btn" class="btn ghost small" type="button">Clear all</button>
+    <form id="demo-phone-form" class="phone-edit hidden" style="justify-content:center; width:100%">
+      <label for="demo-phone-input" style="font-size:14px; color:var(--ink-soft)">Demo WhatsApp number (yours or a teammate's):</label>
+      <input id="demo-phone-input" type="tel" placeholder="10-digit mobile number">
+      <button id="demo-phone-save" class="btn green small" type="submit">Use for demo customers</button>
+    </form>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const STORE_KEY = 'kirana-ledger-v1';
+  const $ = id => document.getElementById(id);
+  const micBtn = $('mic-btn'), micLabel = $('mic-label'), live = $('live');
+  const textForm = $('text-form'), textInput = $('text-input'), addBtn = $('add-btn');
+  const statusEl = $('status'), card = $('confirm-card');
+  const entriesEl = $('entries'), customersEl = $('customers'), totalDue = $('total-due');
+  const demoBtn = $('demo-btn'), clearBtn = $('clear-btn');
+
+  // ---------- helpers ----------
+  const inr = n => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  function el(tag, props = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === 'class') node.className = v;
+      else if (k === 'text') node.textContent = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const kid of kids) if (kid != null) node.append(kid);  // append(string) creates a text node
+    return node;
+  }
+  function setStatus(msg, kind = '') {
+    statusEl.className = kind;
+    statusEl.textContent = msg || '';
+  }
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const itemsText = items => (items || []).map(i => (i.name + (i.qty ? ' ' + i.qty : ''))).join(', ');
+
+  // ---------- storage ----------
+  function load() {
+    try { const v = JSON.parse(localStorage.getItem(STORE_KEY)); return Array.isArray(v) ? v : []; }
+    catch { return []; }
+  }
+  let ledger = load();
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(ledger)); }
+    catch { setStatus('Could not save to this browser’s storage.', 'error'); }
+  }
+  function balances() {
+    const map = new Map();
+    for (const e of ledger) {
+      const key = e.customer.trim().toLowerCase();
+      const c = map.get(key) || { name: e.customer, balance: 0, last: 0, count: 0 };
+      c.balance += e.type === 'credit' ? e.amount : -e.amount;
+      c.last = Math.max(c.last, e.ts);
+      c.count++;
+      map.set(key, c);
+    }
+    return [...map.values()].sort((a, b) => b.balance - a.balance || b.last - a.last);
+  }
+  const customerNames = () => balances().map(c => c.name);
+
+  // WhatsApp numbers, kept apart from the ledger: { "rameshbhai": "919876543210" }
+  const PHONE_KEY = 'kirana-phones-v1';
+  let phones = (() => {
+    try { const v = JSON.parse(localStorage.getItem(PHONE_KEY)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+    catch { return {}; }
+  })();
+  const phoneKey = name => name.trim().toLowerCase();
+  function savePhones() {
+    try { localStorage.setItem(PHONE_KEY, JSON.stringify(phones)); }
+    catch { setStatus('Could not save to this browser’s storage.', 'error'); }
+  }
+  // Returns digits with country code (India assumed for 10-digit numbers), or '' if not usable.
+  function normalizePhone(raw) {
+    let d = String(raw || '').replace(/\D/g, '');
+    if (d.startsWith('00')) d = d.slice(2);
+    if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+    if (d.length === 10) d = '91' + d;
+    return d.length >= 11 && d.length <= 15 ? d : '';
+  }
+  const showPhone = d => d.startsWith('91') && d.length === 12 ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : '+' + d;
+  let editingPhone = null;   // phoneKey of the row whose number box is open
+
+  // ---------- rendering ----------
+  const PALETTE = ['#a3271f', '#c06a12', '#2f6b3a', '#6d3f8f', '#1f5f7a', '#8a5a2b'];
+  function colorFor(name) { let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
+
+  function renderCustomers() {
+    customersEl.replaceChildren();
+    const list = balances();
+    const due = list.reduce((s, c) => s + Math.max(0, c.balance), 0);
+    totalDue.replaceChildren();
+    if (list.length) totalDue.append('Total udhaar ', el('b', { text: inr(due) }));
+    if (!list.length) {
+      customersEl.append(el('li', { class: 'empty-note', text: 'No customers yet. Speak or type an entry, or load demo data.' }));
+      return;
+    }
+    for (const c of list) {
+      const msgLine = el('div', { class: 'cust-msg hidden' });
+      const key = phoneKey(c.name);
+      const saved = phones[key];
+      const phoneLine = el('div', { class: 'cust-phone' });
+      if (editingPhone === key) {
+        const input = el('input', { type: 'tel', class: 'phone-input', placeholder: 'WhatsApp number', 'aria-label': `WhatsApp number for ${c.name}`, value: saved ? showPhone(saved) : '' });
+        const commit = (thenSend, clickBtn) => {
+          const d = normalizePhone(input.value);
+          if (!d) { setStatus('Enter a 10-digit mobile number (or include the country code).', 'error'); input.focus(); return; }
+          phones[key] = d; savePhones(); editingPhone = null;
+          if (thenSend && c.balance > 0) sendReminder(c.name, c.balance, null, null);   // opens the tab inside this click
+          else setStatus(`Saved ${showPhone(d)} for ${c.name}.`);
+          renderCustomers();
+        };
+        const row = el('div', { class: 'phone-edit' }, input,
+          el('button', { class: 'btn green small phone-save', type: 'button', text: c.balance > 0 ? 'Save & send' : 'Save', onclick: () => commit(true) }),
+          el('button', { class: 'linkish phone-cancel', type: 'button', text: 'Cancel', onclick: () => { editingPhone = null; setStatus(''); renderCustomers(); } }));
+        if (c.balance > 0) row.append(el('button', { class: 'linkish phone-skip', type: 'button', text: 'Send without number',
+          onclick: () => { editingPhone = null; sendReminder(c.name, c.balance, null, null); renderCustomers(); } }));
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commit(false); } });
+        phoneLine.append(row);
+        setTimeout(() => input.focus(), 0);
+      } else if (saved) {
+        phoneLine.append(showPhone(saved) + ' · ', el('button', { class: 'linkish phone-change', type: 'button', text: 'change', onclick: () => { editingPhone = key; renderCustomers(); } }));
+      } else {
+        phoneLine.append(el('button', { class: 'linkish phone-add', type: 'button', text: 'Add WhatsApp number', onclick: () => { editingPhone = key; renderCustomers(); } }));
+      }
+      const main = el('div', { class: 'cust-main' },
+        el('div', { class: 'cust-name', text: c.name }),
+        el('div', { class: 'cust-sub', text: `${c.count} entr${c.count === 1 ? 'y' : 'ies'} · last ${timeAgo(c.last)}` }),
+        phoneLine, msgLine);
+      msgLine.dataset.customer = key;
+      const bal = el('div', { class: 'bal ' + (c.balance > 0 ? 'due' : 'clear'), text: c.balance > 0 ? inr(c.balance) : (c.balance < 0 ? inr(-c.balance) + ' adv' : 'Clear') });
+      const li = el('li', { class: 'cust' },
+        el('div', { class: 'avatar', style: `background:${colorFor(c.name)}`, text: c.name.trim().charAt(0).toUpperCase() || '?' }),
+        main, bal);
+      if (c.balance > 0) {
+        const btn = el('button', { class: 'btn green small remind-btn', type: 'button', text: 'Send reminder' });
+        btn.dataset.customer = c.name;
+        btn.addEventListener('click', () => {
+          // First reminder for this customer: ask for their number once.
+          if (!phones[key]) { editingPhone = key; setStatus(`Add ${c.name}'s WhatsApp number once, then it opens their chat directly.`); renderCustomers(); return; }
+          sendReminder(c.name, c.balance, btn, msgLine);
+        });
+        li.append(btn);
+      }
+      customersEl.append(li);
+    }
+  }
+
+  function timeAgo(ts) {
+    const d = new Date(ts), now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'today ' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'yesterday';
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  }
+  function dayLabel(ts) {
+    const d = new Date(ts), now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'Today';
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return 'Yesterday';
+    return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  function renderEntries() {
+    entriesEl.replaceChildren();
+    const recent = [...ledger].sort((a, b) => b.ts - a.ts).slice(0, 40);
+    if (!recent.length) { entriesEl.append(el('div', { class: 'empty-note', text: 'Nothing recorded yet.' })); return; }
+    let lastDay = '';
+    for (const e of recent) {
+      const day = dayLabel(e.ts);
+      if (day !== lastDay) { entriesEl.append(el('div', { class: 'day', text: day })); lastDay = day; }
+      const what = e.type === 'payment' ? 'Paid back' : (itemsText(e.items) || 'Goods on credit');
+      entriesEl.append(el('div', { class: 'entry ' + e.type },
+        el('div', { class: 'entry-time', text: new Date(e.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) }),
+        el('div', { class: 'entry-main' }, el('div', { class: 'entry-who', text: e.customer }), el('div', { class: 'entry-what', text: what })),
+        el('div', { class: 'entry-amt ' + e.type, text: (e.type === 'credit' ? 'Udhaar ' : 'Paid ') + inr(e.amount) })));
+    }
+  }
+  function render() { renderCustomers(); renderEntries(); }
+
+  // ---------- parse flow (shared by mic and text) ----------
+  let busy = false;
+  let pending = null;
+
+  function setBusy(on) {
+    busy = on;
+    addBtn.disabled = on; textInput.disabled = on;
+    if (micSupported) micBtn.disabled = on;
+    scanBtn.disabled = on;
+  }
+
+  async function submitTranscript(raw) {
+    const transcript = String(raw || '').trim();
+    if (!transcript || busy) return;
+    hideCard();
+    live.classList.remove('empty');
+    live.textContent = '“' + transcript + '”';
+    setBusy(true);
+    statusEl.className = 'thinking';
+    statusEl.replaceChildren(el('span', { class: 'dots', text: 'Claude is writing the entry' }));
+    try {
+      const res = await fetch('/api/parse', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ transcript, customers: customerNames(), balances: Object.fromEntries(balances().map(c => [c.name, c.balance])) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok && data.ok !== false) throw new Error(data.error || `Server error ${res.status}`);
+      if (data.error) throw new Error(data.error);
+      setStatus('');
+      showCard(data, transcript);
+    } catch (err) {
+      setStatus((err && err.message) || 'Could not reach the server. Is node server.js running?', 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function hideCard() { card.classList.add('hidden'); card.replaceChildren(); card.className = 'hidden'; pending = null; }
+
+  function showCard(data, transcript) {
+    card.replaceChildren();
+    card.className = '';
+    if (!data || data.ok !== true) {
+      card.append(
+        el('div', { class: 'cc-question' }, el('small', { text: 'Need a little more' }), data && data.question ? data.question : 'Please say the customer name and amount.'),
+        el('div', { class: 'cc-actions' },
+          el('button', { id: 'cancel-btn', class: 'btn ghost', type: 'button', text: 'OK, try again', onclick: () => { hideCard(); textInput.focus(); } })));
+      return;
+    }
+    pending = { ...data, transcript };
+    card.classList.add(data.type);
+    const top = el('div', { class: 'cc-top' },
+      el('div', {}, el('div', { class: 'cc-name', text: data.customer }),
+        el('span', { class: 'pill ' + data.type, text: data.type === 'credit' ? 'Udhaar · credit' : 'Payment received' })),
+      el('div', { class: 'cc-amount ' + data.type, text: inr(data.amount) }));
+    card.append(top);
+    if (data.items && data.items.length) {
+      const ul = el('ul', { class: 'cc-items' });
+      for (const it of data.items) ul.append(el('li', {}, el('span', { text: it.name }), el('span', { text: it.qty || '' })));
+      card.append(ul);
+    }
+    if (data.summary) card.append(el('p', { class: 'cc-summary', text: data.summary }));
+    card.append(el('div', { class: 'cc-actions' },
+      el('button', { id: 'cancel-btn', class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => { hideCard(); setStatus('Cancelled. Nothing saved.'); } }),
+      el('button', { id: 'confirm-btn', class: 'btn ' + (data.type === 'credit' ? 'red' : 'green'), type: 'button', text: 'Confirm', onclick: confirmEntry })));
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function confirmEntry() {
+    if (!pending) return;
+    const p = pending;
+    ledger.push({ id: uid(), ts: Date.now(), customer: p.customer, type: p.type, amount: Number(p.amount), items: p.items || [], summary: p.summary || '', transcript: p.transcript });
+    save();
+    hideCard();
+    textInput.value = '';
+    live.textContent = 'Say or type the next entry…';
+    live.classList.add('empty');
+    setStatus(`Saved: ${p.customer} ${p.type === 'credit' ? 'udhaar' : 'paid'} ${inr(p.amount)}`);
+    render();
+  }
+
+  textForm.addEventListener('submit', e => { e.preventDefault(); submitTranscript(textInput.value); });
+
+  // ---------- photo of a paper khata ----------
+  const scanBtn = $('scan-btn'), scanInput = $('scan-input'), scanCard = $('scan-card');
+  let scanned = [];
+
+  function hideScan() { scanCard.classList.add('hidden'); scanCard.replaceChildren(); scanned = []; }
+
+  // Shrink the photo in the browser so the upload is small and cheap to read.
+  function shrinkPhoto(file, maxSide = 1600) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file could not be opened as a photo.')); };
+      img.src = url;
+    });
+  }
+
+  async function scanPhoto(file) {
+    if (!file || busy) return;
+    hideCard(); hideScan();
+    setBusy(true);
+    statusEl.className = 'thinking';
+    statusEl.replaceChildren(el('span', { class: 'dots', text: 'Claude is reading the page' }));
+    try {
+      const dataUrl = await shrinkPhoto(file);
+      const res = await fetch('/api/scan', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ image: dataUrl.split(',')[1], mediaType: 'image/jpeg', customers: customerNames() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok !== true) throw new Error(data.error || `Server error ${res.status}`);
+      setStatus('');
+      showScan(data, dataUrl);
+    } catch (err) {
+      setStatus('Could not read the photo: ' + ((err && err.message) || 'unknown error'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function showScan(data, dataUrl) {
+    scanned = data.entries || [];
+    scanCard.replaceChildren();
+    scanCard.classList.remove('hidden');
+    const thumb = el('img', { alt: 'The scanned page' }); thumb.src = dataUrl;
+    const head = el('div', { class: 'scan-head' }, thumb, el('div', {},
+      el('div', { class: 'scan-title', text: scanned.length ? `Found ${scanned.length} entr${scanned.length === 1 ? 'y' : 'ies'} on this page` : 'No entries found on this page' }),
+      el('div', { class: 'scan-note', text: data.note || (scanned.length ? 'Untick anything that looks wrong, then save.' : 'Try a clearer, closer photo.') })));
+    scanCard.append(head);
+    if (!scanned.length) {
+      scanCard.append(el('div', { class: 'cc-actions' }, el('button', { id: 'scan-cancel-btn', class: 'btn ghost', type: 'button', text: 'OK', onclick: hideScan })));
+      return;
+    }
+    const ul = el('ul', { class: 'scan-list' });
+    const saveBtn = el('button', { id: 'scan-save-btn', class: 'btn green', type: 'button', onclick: saveScan });
+    const refresh = () => {
+      const n = ul.querySelectorAll('input:checked').length;
+      saveBtn.textContent = `Save ${n} entr${n === 1 ? 'y' : 'ies'}`;
+      saveBtn.disabled = n === 0;
+    };
+    scanned.forEach((e, i) => {
+      const id = 'scan-item-' + i;
+      const box = el('input', { type: 'checkbox', id }); box.checked = true; box.dataset.index = i;
+      box.addEventListener('change', refresh);
+      const who = el('div', { class: 'scan-who', text: e.customer });
+      if (e.unclear) who.append(el('span', { class: 'flag', text: 'check this' }));
+      const lab = el('label', { for: id }, who,
+        el('div', { class: 'scan-what', text: e.type === 'payment' ? 'Paid back' : (itemsText(e.items) || 'Goods on credit') }));
+      ul.append(el('li', {}, box, lab,
+        el('div', { class: 'entry-amt ' + e.type, text: (e.type === 'credit' ? 'Udhaar ' : 'Paid ') + inr(e.amount) })));
+    });
+    scanCard.append(ul, el('div', { class: 'cc-actions' },
+      el('button', { id: 'scan-cancel-btn', class: 'btn ghost', type: 'button', text: 'Cancel', onclick: () => { hideScan(); setStatus('Cancelled. Nothing saved.'); } }),
+      saveBtn));
+    refresh();
+    scanCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function saveScan() {
+    const picked = [...scanCard.querySelectorAll('.scan-list input:checked')].map(b => scanned[Number(b.dataset.index)]).filter(Boolean);
+    if (!picked.length) return;
+    const now = Date.now();
+    // Keep the page's top-to-bottom order in the recent list (newest first).
+    picked.forEach((e, i) => ledger.push({ id: uid(), ts: now - (picked.length - 1 - i), customer: e.customer, type: e.type, amount: Number(e.amount), items: e.items || [], summary: '', transcript: '(scanned from paper)' }));
+    save(); hideScan(); render();
+    setStatus(`Saved ${picked.length} entr${picked.length === 1 ? 'y' : 'ies'} from the paper khata.`);
+  }
+
+  scanBtn.addEventListener('click', () => scanInput.click());
+  scanInput.addEventListener('change', () => { const f = scanInput.files && scanInput.files[0]; scanInput.value = ''; scanPhoto(f); });
+
+  // ---------- reminder ----------
+  async function sendReminder(name, balance, btn, msgLine) {
+    // Open the tab synchronously (inside the click) so the popup blocker allows it.
+    let win = null;
+    try { win = window.open('about:blank', '_blank'); } catch { win = null; }
+    const key = phoneKey(name);
+    const findBtn = () => [...customersEl.querySelectorAll('.remind-btn')].find(b => phoneKey(b.dataset.customer || '') === key);
+    const findMsg = () => [...customersEl.querySelectorAll('.cust-msg')].find(m => m.dataset.customer === key);
+    const busy = on => { const b = findBtn(); if (b) { b.disabled = on; b.textContent = on ? 'Writing…' : 'Send reminder'; } };
+    setTimeout(() => busy(true), 0);   // after any re-render triggered by the caller
+    setStatus(`Writing a reminder for ${name}…`, 'thinking');
+    try {
+      const res = await fetch('/api/reminder', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ customer: name, balance }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.message) throw new Error(data.error || `Server error ${res.status}`);
+      const to = phones[key] || '';
+      const url = `https://wa.me/${to}?text=` + encodeURIComponent(data.message);
+      const line = findMsg();
+      if (line) {
+        line.replaceChildren(el('span', { text: data.message + ' ' }), el('a', { href: url, target: '_blank', rel: 'noopener', text: 'Open WhatsApp' }));
+        line.classList.remove('hidden');
+      }
+      if (win && !win.closed) { win.location.href = url; setStatus(to ? `Reminder opened in ${name}'s WhatsApp chat (${showPhone(to)}).` : `Reminder for ${name} opened in WhatsApp. Pick the contact there.`); }
+      else setStatus('Popup blocked. Use the “Open WhatsApp” link under the customer.', 'error');
+    } catch (err) {
+      if (win && !win.closed) win.close();
+      setStatus('Could not write the reminder: ' + err.message, 'error');
+    } finally {
+      busy(false);
+    }
+  }
+
+  // ---------- demo / clear ----------
+  demoBtn.addEventListener('click', () => {
+    const now = Date.now(), H = 3600e3, D = 24 * H;
+    const seed = [
+      ['Rameshbhai', 'credit', 340, [['sugar', '2 kg'], ['oil', '1 packet']], now - 2 * D - 3 * H],
+      ['Sunita Aunty', 'credit', 520, [['atta', '5 kg'], ['toor dal', '1 kg']], now - 2 * D],
+      ['Rameshbhai', 'payment', 200, [], now - D - 5 * H],
+      ['Imran Bhai', 'credit', 860, [['rice', '10 kg'], ['ghee', '500 g']], now - D - 2 * H],
+      ['Lakshmi Akka', 'credit', 150, [['milk', '2 packet'], ['bread', '1']], now - D],
+      ['Lakshmi Akka', 'payment', 150, [], now - 6 * H],
+      ['Sunita Aunty', 'credit', 95, [['tea', '250 g']], now - 3 * H],
+      ['Imran Bhai', 'payment', 300, [], now - 90 * 60e3],
+    ];
+    ledger = seed.map(([customer, type, amount, items, ts]) => ({
+      id: uid(), ts, customer, type, amount, items: items.map(([name, qty]) => ({ name, qty })),
+      summary: '', transcript: '(demo)',
+    }));
+    save(); hideCard(); resetClear();
+    demoPhoneForm.classList.remove('hidden');
+    if (demoPhone) { applyDemoPhone(); setStatus(`Demo data loaded. Reminders open the chat for ${showPhone(demoPhone)}.`); }
+    else setStatus('Demo data loaded. Add a demo WhatsApp number below so reminders open a chat directly.');
+    render();
+  });
+
+  // One number shared by all demo customers, so no made-up numbers are ever messaged.
+  const DEMO_PHONE_KEY = 'kirana-demo-phone-v1';
+  const DEMO_NAMES = ['Rameshbhai', 'Sunita Aunty', 'Imran Bhai', 'Lakshmi Akka'];
+  const demoPhoneForm = $('demo-phone-form'), demoPhoneInput = $('demo-phone-input');
+  let demoPhone = '';
+  try { demoPhone = normalizePhone(localStorage.getItem(DEMO_PHONE_KEY)); } catch { demoPhone = ''; }
+  if (demoPhone) demoPhoneInput.value = showPhone(demoPhone);
+  function applyDemoPhone() {
+    for (const n of DEMO_NAMES) phones[phoneKey(n)] = demoPhone;
+    savePhones();
+  }
+  demoPhoneForm.addEventListener('submit', e => {
+    e.preventDefault();
+    const d = normalizePhone(demoPhoneInput.value);
+    if (!d) { setStatus('Enter a 10-digit mobile number (or include the country code).', 'error'); demoPhoneInput.focus(); return; }
+    demoPhone = d;
+    try { localStorage.setItem(DEMO_PHONE_KEY, d); } catch { /* still works for this visit */ }
+    applyDemoPhone(); editingPhone = null; render();
+    setStatus(`Demo customers now use ${showPhone(d)}.`);
+  });
+
+  let clearArmed = false, clearTimer = null;
+  function resetClear() { clearArmed = false; clearTimeout(clearTimer); clearBtn.textContent = 'Clear all'; clearBtn.classList.remove('danger-armed'); }
+  clearBtn.addEventListener('click', () => {
+    if (!clearArmed) {
+      clearArmed = true;
+      clearBtn.textContent = 'Tap again to delete everything';
+      clearBtn.classList.add('danger-armed');
+      clearTimer = setTimeout(resetClear, 4000);
+      return;
+    }
+    resetClear();
+    ledger = []; save(); phones = {}; savePhones(); editingPhone = null; hideCard(); render();
+    setStatus('Ledger cleared.');
+  });
+
+  // ---------- speech recognition ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micSupported = !!SR;
+  let recog = null, listening = false, finalText = '', gotError = false;
+
+  if (!micSupported) {
+    $('mic-area').classList.add('hidden');
+    live.classList.add('empty');
+    live.textContent = 'Voice input needs Google Chrome. You can type entries below.';
+  } else {
+    micBtn.addEventListener('click', () => {
+      if (busy) return;
+      if (listening) { recog && recog.stop(); return; }
+      startListening();
+    });
+  }
+
+  function startListening() {
+    recog = new SR();
+    recog.lang = 'en-IN';
+    recog.interimResults = true;
+    recog.continuous = false;
+    recog.maxAlternatives = 1;
+    finalText = ''; gotError = false;
+
+    recog.onstart = () => {
+      listening = true;
+      micBtn.classList.add('listening');
+      micBtn.setAttribute('aria-label', 'Stop listening');
+      micLabel.textContent = 'Listening… tap to stop';
+      live.classList.remove('empty');
+      live.textContent = '…';
+      hideCard();
+      setStatus('');
+    };
+    recog.onresult = ev => {
+      let interim = '';
+      finalText = '';
+      for (let i = 0; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
+      }
+      live.textContent = (finalText + ' ' + interim).trim() || '…';
+    };
+    recog.onerror = ev => {
+      gotError = true;
+      const msgs = {
+        'no-speech': 'Didn’t catch anything. Tap the mic and speak a little louder.',
+        'not-allowed': 'Microphone permission is blocked. Allow the mic for this site in Chrome (lock icon in the address bar).',
+        'service-not-allowed': 'Microphone permission is blocked. Allow the mic for this site in Chrome.',
+        'network': 'Speech service needs internet. Check the connection, or type the entry below.',
+        'audio-capture': 'No microphone found. Plug one in, or type the entry below.',
+        'aborted': 'Listening stopped.',
+      };
+      setStatus(msgs[ev.error] || ('Voice error: ' + ev.error + '. You can type the entry below.'), 'error');
+    };
+    recog.onend = () => {
+      listening = false;
+      micBtn.classList.remove('listening');
+      micBtn.setAttribute('aria-label', 'Start speaking');
+      micLabel.textContent = 'Tap and speak';
+      const text = finalText.trim() || (!gotError ? live.textContent.replace(/^…$/, '').trim() : '');
+      if (text) submitTranscript(text);
+      else if (!gotError) { live.classList.add('empty'); live.textContent = 'Didn’t catch that. Try again.'; }
+    };
+    try { recog.start(); }
+    catch (e) { setStatus('Could not start the microphone: ' + e.message, 'error'); }
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
