@@ -162,6 +162,18 @@
   .bal.clear { color: var(--green); }
   .cust-msg { font-size: 14px; color: var(--ink-soft); margin-top: 4px; }
   .cust-msg a { color: var(--red); }
+  .cust-msg span { white-space: pre-line; }
+  button.cust-name { display: block; max-width: 100%; background: none; border: 0; padding: 0; margin: 0; font-family: inherit; color: inherit; text-align: left; cursor: pointer; }
+  button.cust-name::after { content: " ▾"; font-size: 13px; color: var(--ink-soft); }
+  button.cust-name[aria-expanded="true"]::after { content: " ▴"; }
+  .cust-hist { list-style: none; margin: 8px 0 2px; padding: 8px 10px; background: #fff; border: 1px solid var(--rule); border-radius: 10px; font-size: 15px; }
+  .cust-hist li { display: flex; gap: 10px; justify-content: space-between; padding: 4px 0; border-bottom: 1px dotted var(--rule); }
+  .cust-hist li:last-child { border-bottom: 0; font-weight: 700; }
+  .cust-hist .h-date { color: var(--ink-soft); flex: none; width: 58px; }
+  .cust-hist .h-what { flex: 1; min-width: 0; }
+  .cust-hist .h-amt { flex: none; white-space: nowrap; }
+  .cust-hist .h-amt.credit { color: var(--red); }
+  .cust-hist .h-amt.payment { color: var(--green); }
   .cust-phone { font-size: 14px; color: var(--ink-soft); margin-top: 2px; }
   .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--red); text-decoration: underline; cursor: pointer; }
   .phone-edit { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
@@ -326,6 +338,24 @@
   }
   const showPhone = d => d.startsWith('91') && d.length === 12 ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : '+' + d;
   let editingPhone = null;   // phoneKey of the row whose number box is open
+  let openCustomer = null;   // phoneKey of the row whose item list is open
+
+  // What a customer still owes for: their entries since the account was last settled.
+  const shortDate = ts => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  function openEntries(name) {
+    const key = phoneKey(name);
+    const mine = ledger.filter(e => phoneKey(e.customer) === key).sort((a, b) => a.ts - b.ts);
+    let start = 0, running = 0;
+    mine.forEach((e, i) => { running += e.type === 'credit' ? e.amount : -e.amount; if (running <= 0 && i < mine.length - 1) start = i + 1; });
+    return mine.slice(start);
+  }
+  // Plain-text bill added under the reminder, built from saved entries (not written by Claude).
+  function statementText(name, balance) {
+    const rows = openEntries(name).slice(-15).map(e => e.type === 'credit'
+      ? `${shortDate(e.ts)}: ${itemsText(e.items) || 'goods'} - ${inr(e.amount)}`
+      : `${shortDate(e.ts)}: paid ${inr(e.amount)}`);
+    return rows.length ? `Details:\n${rows.join('\n')}\nBalance due: ${inr(balance)}` : '';
+  }
 
   // ---------- rendering ----------
   const PALETTE = ['#a3271f', '#c06a12', '#2f6b3a', '#6d3f8f', '#1f5f7a', '#8a5a2b'];
@@ -370,9 +400,21 @@
         phoneLine.append(el('button', { class: 'linkish phone-add', type: 'button', text: 'Add WhatsApp number', onclick: () => { editingPhone = key; renderCustomers(); } }));
       }
       const main = el('div', { class: 'cust-main' },
-        el('div', { class: 'cust-name', text: c.name }),
+        el('button', { class: 'cust-name', type: 'button', text: c.name, 'aria-expanded': String(openCustomer === key), title: 'Show what they took',
+          onclick: () => { openCustomer = openCustomer === key ? null : key; renderCustomers(); } }),
         el('div', { class: 'cust-sub', text: `${c.count} entr${c.count === 1 ? 'y' : 'ies'} · last ${timeAgo(c.last)}` }),
         phoneLine, msgLine);
+      if (openCustomer === key) {
+        const hist = el('ul', { class: 'cust-hist' });
+        for (const e of openEntries(c.name)) {
+          hist.append(el('li', {},
+            el('span', { class: 'h-date', text: shortDate(e.ts) }),
+            el('span', { class: 'h-what', text: e.type === 'payment' ? 'Paid back' : (itemsText(e.items) || 'Goods on credit') }),
+            el('span', { class: 'h-amt ' + e.type, text: (e.type === 'credit' ? '' : '− ') + inr(e.amount) })));
+        }
+        hist.append(el('li', {}, el('span', { class: 'h-date', text: '' }), el('span', { class: 'h-what', text: c.balance > 0 ? 'Balance due' : 'Balance' }), el('span', { class: 'h-amt', text: inr(Math.max(0, c.balance)) })));
+        main.append(hist);
+      }
       msgLine.dataset.customer = key;
       const bal = el('div', { class: 'bal ' + (c.balance > 0 ? 'due' : 'clear'), text: c.balance > 0 ? inr(c.balance) : (c.balance < 0 ? inr(-c.balance) + ' adv' : 'Clear') });
       const li = el('li', { class: 'cust' },
@@ -622,15 +664,17 @@
     try {
       const res = await fetch('/api/reminder', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ customer: name, balance }),
+        body: JSON.stringify({ customer: name, balance, history: openEntries(name).slice(-40).map(e => ({ date: shortDate(e.ts), type: e.type, amount: e.amount, items: itemsText(e.items) })) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.message) throw new Error(data.error || `Server error ${res.status}`);
       const to = phones[key] || '';
-      const url = `https://wa.me/${to}?text=` + encodeURIComponent(data.message);
+      const bill = '';
+      const fullMsg = bill ? data.message + '\n\n' + bill : data.message;
+      const url = `https://wa.me/${to}?text=` + encodeURIComponent(fullMsg);
       const line = findMsg();
       if (line) {
-        line.replaceChildren(el('span', { text: data.message + ' ' }), el('a', { href: url, target: '_blank', rel: 'noopener', text: 'Open WhatsApp' }));
+        line.replaceChildren(el('span', { text: fullMsg + '\n' }), el('a', { href: url, target: '_blank', rel: 'noopener', text: 'Open WhatsApp' }));
         line.classList.remove('hidden');
       }
       if (win && !win.closed) { win.location.href = url; setStatus(to ? `Reminder opened in ${name}'s WhatsApp chat (${showPhone(to)}).` : `Reminder for ${name} opened in WhatsApp. Pick the contact there.`); }
@@ -699,7 +743,7 @@
       return;
     }
     resetClear();
-    ledger = []; save(); phones = {}; savePhones(); editingPhone = null; hideCard(); render();
+    ledger = []; save(); phones = {}; savePhones(); editingPhone = null; openCustomer = null; hideCard(); render();
     setStatus('Ledger cleared.');
   });
 

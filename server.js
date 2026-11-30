@@ -284,32 +284,69 @@ async function handleScan(body) {
 const REMINDER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['message'],
-  properties: { message: { type: 'string' } },
+  required: ['opening', 'closing'],
+  properties: { opening: { type: 'string' }, closing: { type: 'string' } },
 };
 
 const inr = n => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
+// The reminder is a small bill laid out for WhatsApp (*bold*, one line per
+// entry). Every figure and line is built here from the saved entries; Claude
+// only writes the warm opening and closing lines around it.
 async function handleReminder(body) {
   const customer = String(body.customer || '').trim().slice(0, 80);
   const balance = Number(body.balance);
   if (!customer || !Number.isFinite(balance) || balance <= 0) {
     return { status: 400, json: { error: 'customer and a positive balance are required' } };
   }
-  const prompt = `Write a short WhatsApp payment reminder from a friendly neighbourhood kirana shopkeeper to a regular customer.
-Customer: ${JSON.stringify(customer)}
-Pending balance: ${inr(balance)} (write the amount exactly like this, with the ₹ sign)
-Tone: warm, polite, respectful, never pushy; plain English (a light "ji" is fine). 2–3 sentences, under 60 words, at most one emoji. Sign off as "– Your kirana store".
-Reply with ONLY a JSON object, no code fences: {"message": "<the reminder text>"}`;
-  try {
-    const text = await askClaude(prompt, REMINDER_SCHEMA);
-    const msg = String(extractJson(text).message || '').trim();
-    if (msg) return { status: 200, json: { message: msg } };
-  } catch (e) {
-    console.error('[reminder] Claude failed, using template:', e.message);
+
+  // Unsettled history from the app: [{ date, type, amount, items }].
+  const history = (Array.isArray(body.history) ? body.history : []).slice(-40).map(h => ({
+    date: String(h.date || '').replace(/[*_~`\n]/g, '').slice(0, 20),
+    type: h.type === 'payment' ? 'payment' : 'credit',
+    amount: Number(h.amount),
+    items: String(h.items || '').replace(/[*_~`\n]/g, '').slice(0, 200),
+  })).filter(h => Number.isFinite(h.amount) && h.amount > 0);
+  const taken = history.filter(h => h.type === 'credit').reduce((t, h) => t + h.amount, 0);
+  const paid = history.filter(h => h.type === 'payment').reduce((t, h) => t + h.amount, 0);
+  // Only show the breakdown when it adds up to the balance the app is showing.
+  const useHistory = history.length > 0 && Math.abs(taken - paid - balance) < 0.01;
+
+  const bill = [];
+  if (useHistory) {
+    bill.push('*Your khata*');
+    for (const h of history) {
+      bill.push(h.type === 'credit'
+        ? `🛒 ${h.date} · ${h.items || 'Goods'} · ${inr(h.amount)}`
+        : `✅ ${h.date} · Paid · ${inr(h.amount)}`);
+    }
+    bill.push('', `Total: ${inr(taken)}`);
+    if (paid > 0) bill.push(`Paid: ${inr(paid)}`);
   }
-  // Fallback template so the demo never dead-ends on a reminder.
-  return { status: 200, json: { message: `Namaste ${customer} ji! Just a gentle reminder that ${inr(balance)} is pending at our store. Please clear it whenever convenient. Thank you! – Your kirana store`, fallback: true } };
+  bill.push(`*Balance due: ${inr(balance)}*`);
+
+  let opening = `Namaste ${customer} ji 🙏`;
+  let closing = 'Please pay whenever convenient. Thank you!';
+  let fallback = true;
+  const prompt = `A friendly neighbourhood kirana shopkeeper is sending a regular customer a WhatsApp payment reminder. The bill itself (items, amounts, balance) is added separately; you write only two short lines around it.
+Customer: ${JSON.stringify(customer)}
+Situation: ${useHistory && paid > 0 ? 'they have already paid part of what they owe' : 'they have not paid anything on this bill yet'}; some amount is still due.
+- "opening": starts with "Namaste ${customer} ji", then at most 8 more warm words${useHistory && paid > 0 ? ' (you may thank them for the part payment)' : ''}. Use this same greeting for everyone; never choose one based on what the name suggests about religion or community.
+- "closing": one polite sentence, at most 14 words, asking them to pay the balance when convenient, never pushy.
+Neither line may contain any number, amount, date, time word (today, yesterday, recently), item name or the ₹ sign. Plain English, at most one emoji in total, no asterisks.
+Reply with ONLY a JSON object, no code fences: {"opening": "...", "closing": "..."}`;
+  try {
+    const out = extractJson(await askClaude(prompt, REMINDER_SCHEMA));
+    const clean = v => String(v || '').replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim();
+    const o = clean(out.opening), c = clean(out.closing);
+    const ok = v => v && v.length <= 160 && !/[0-9₹]/.test(v);
+    if (ok(o) && ok(c) && o.toLowerCase().startsWith('namaste')) { opening = o; closing = c; fallback = false; }
+    else console.error('[reminder] wording rejected, using template lines');
+  } catch (e) {
+    console.error('[reminder] Claude failed, using template lines:', e.message);
+  }
+  const message = [opening, '', ...bill, '', closing, '– Your kirana store'].join('\n');
+  return { status: 200, json: fallback ? { message, fallback: true } : { message } };
 }
 
 // ---------------------------------------------------------------------------
